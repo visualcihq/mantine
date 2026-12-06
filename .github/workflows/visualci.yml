@@ -32,8 +32,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/shoot"
           cp .github/visualci/shoot.mjs "$RUNNER_TEMP/shoot/"
-          (cd "$RUNNER_TEMP/shoot" && npm init -y >/dev/null && npm install --no-save playwright@1.57.0 && npx playwright install --with-deps chromium)
-          node "$RUNNER_TEMP/shoot/shoot.mjs"
+          (cd "$RUNNER_TEMP/shoot" && npm init -y >/dev/null && npm install --no-save playwright@1.57.0 && timeout 10m npx playwright install --with-deps chromium)
+          echo "Playwright installed; storybook-static has $(find storybook-static -name index.json | wc -l) index.json"
+          timeout 45m node "$RUNNER_TEMP/shoot/shoot.mjs"
       - uses: DocSpring/visualci/clients/github-action@v0.2.33
         with:
           token: ${{ secrets.VISUALCI_TOKEN }}

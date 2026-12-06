@@ -18,6 +18,7 @@ const server = !existsSync(root) ? null : createServer((req, res) => {
   res.writeHead(200, {"content-type": types[extname(file)] || "application/octet-stream"}).end(readFileSync(file));
 }).listen(6006);
 
+console.log("fetching index.json");
 const index = await (await fetch(`${base}/index.json`, {signal: AbortSignal.timeout(30000)})).json();
 const stories = Object.values(index.entries).filter((e) => e.type === "story").sort((a, b) => a.id.localeCompare(b.id));
 console.log(`${stories.length} stories`);
