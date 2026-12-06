@@ -4,7 +4,7 @@
 // The clock is fixed and Math.random seeded so pickers and generated data
 // render the same on every run.
 import {createServer} from "node:http";
-import {readFileSync, existsSync, mkdirSync, statSync} from "node:fs";
+import {readFileSync, writeFileSync, existsSync, mkdirSync, statSync} from "node:fs";
 import {join, extname} from "node:path";
 import {chromium} from "playwright-core";
 
@@ -42,7 +42,7 @@ await context.route("**/*", (route) => (/^http:\/\/(localhost|127\.0\.0\.1):6006
 
 await context.clock.setFixedTime(new Date("2026-01-15T10:00:00Z"));
 
-let done = 0, failed = 0;
+let done = 0, failed = 0, unstable = 0;
 const WORKERS = 6;
 // Each worker loads Storybook once and then switches stories through its
 // channel, which is far faster than reloading the preview for every story.
@@ -94,7 +94,18 @@ async function worker(n) {
       await page.waitForTimeout(250);
       const name = `${story.title.replace(/[^A-Za-z0-9/_-]+/g, "-")}/${story.name.replace(/[^A-Za-z0-9_-]+/g, "-")}.png`;
       mkdirSync(join("visualci-out", name, ".."), {recursive: true});
-      await page.screenshot({path: join("visualci-out", name), fullPage: true, animations: "disabled", caret: "hide"});
+      // Like Playwright's toHaveScreenshot: capture until two shots in a row match,
+      // which rules out late paints and stale tiles in full-page captures.
+      const shot = () => page.screenshot({fullPage: true, animations: "disabled", caret: "hide"});
+      let previous = await shot();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await page.waitForTimeout(150);
+        const current = await shot();
+        if (current.equals(previous)) break;
+        previous = current;
+        unstable++;
+      }
+      writeFileSync(join("visualci-out", name), previous);
     } catch (error) {
       failed++;
       loaded = false;
@@ -107,4 +118,4 @@ async function worker(n) {
 await Promise.all(Array.from({length: WORKERS}, (_, n) => worker(n)));
 await browser.close();
 server?.close();
-console.log(`shot ${done - failed} stories, ${failed} failed`);
+console.log(`shot ${done - failed} stories, ${failed} failed, ${unstable} extra captures until two matched`);
