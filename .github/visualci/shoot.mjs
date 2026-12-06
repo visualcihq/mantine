@@ -1,3 +1,5 @@
+// Screenshots every Storybook story, from storybook-static/ when it exists,
+// otherwise from a Storybook dev server already running on port 6006.
 // Screenshots every Storybook story (light theme) into visualci-out/.
 // The clock is fixed and Math.random seeded so pickers and generated data
 // render the same on every run.
@@ -8,14 +10,15 @@ import {chromium} from "playwright";
 
 const root = "storybook-static";
 const types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".jpg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4"};
-const server = createServer((req, res) => {
+const base = "http://localhost:6006";
+const server = !existsSync(root) ? null : createServer((req, res) => {
   let file = join(root, decodeURIComponent(new URL(req.url, "http://x").pathname));
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!existsSync(file)) return res.writeHead(404).end();
   res.writeHead(200, {"content-type": types[extname(file)] || "application/octet-stream"}).end(readFileSync(file));
 }).listen(6006);
 
-const index = JSON.parse(readFileSync(join(root, "index.json"), "utf-8"));
+const index = await (await fetch(`${base}/index.json`)).json();
 const stories = Object.values(index.entries).filter((e) => e.type === "story").sort((a, b) => a.id.localeCompare(b.id));
 console.log(`${stories.length} stories`);
 mkdirSync("visualci-out", {recursive: true});
@@ -53,5 +56,5 @@ async function worker() {
 }
 await Promise.all(Array.from({length: 6}, worker));
 await browser.close();
-server.close();
+server?.close();
 console.log(`shot ${done - failed} stories, ${failed} failed`);
