@@ -22,12 +22,16 @@ console.log("fetching index.json");
 const index = await (await fetch(`${base}/index.json`, {signal: AbortSignal.timeout(30000)})).json();
 // Stories that show the live clock, a running timer or the runner's network
 // state differ on every run, so they are left out.
-const live = (e) => /(^|\/)useNetwork$/.test(e.title) || (/(^|\/)useInterval$/.test(e.title) && e.name === "Auto Invoke") || (/(^|\/)Stat$/.test(e.title) && e.name === "Countdown");
+const live = (e) => /(^|\/)useNetwork$/.test(e.title) || (/(^|\/)useInterval$/.test(e.title) && e.name === "Auto Invoke") || (/(^|\/)Stat$/.test(e.title) && e.name === "Countdown") || (/(^|\/)Carousel$/.test(e.title) && e.name === "Auto Play");
 const stories = Object.values(index.entries).filter((e) => e.type === "story" && !live(e)).sort((a, b) => a.id.localeCompare(b.id));
 console.log(`${stories.length} stories (${Object.values(index.entries).filter((e) => e.type === "story" && live(e)).length} live ones left out)`);
 mkdirSync("visualci-out", {recursive: true});
 
-const browser = await chromium.launch({executablePath: "/usr/bin/google-chrome"});
+// Flags for deterministic rendering (as used by screenshot-testing tools).
+const browser = await chromium.launch({
+  executablePath: "/usr/bin/google-chrome",
+  args: ["--disable-partial-raster", "--run-all-compositor-stages-before-draw", "--disable-checker-imaging", "--disable-threaded-animation", "--disable-threaded-scrolling", "--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text"],
+});
 const context = await browser.newContext({viewport: {width: 1024, height: 768}, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC"});
 await context.addInitScript(() => {
   document.addEventListener("DOMContentLoaded", () => {
@@ -91,6 +95,8 @@ async function worker(n) {
         await open(page, story.id);
       }
       await page.evaluate(() => document.fonts.ready);
+      // SVG (SMIL) animations ignore CSS: pause them at their start.
+      await page.evaluate(() => document.querySelectorAll("svg").forEach((svg) => { svg.pauseAnimations?.(); svg.setCurrentTime?.(0); }));
       await page.waitForTimeout(250);
       const name = `${story.title.replace(/[^A-Za-z0-9/_-]+/g, "-")}/${story.name.replace(/[^A-Za-z0-9_-]+/g, "-")}.png`;
       mkdirSync(join("visualci-out", name, ".."), {recursive: true});
