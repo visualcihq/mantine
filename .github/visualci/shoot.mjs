@@ -20,13 +20,21 @@ const server = !existsSync(root) ? null : createServer((req, res) => {
 
 console.log("fetching index.json");
 const index = await (await fetch(`${base}/index.json`, {signal: AbortSignal.timeout(30000)})).json();
-const stories = Object.values(index.entries).filter((e) => e.type === "story").sort((a, b) => a.id.localeCompare(b.id));
-console.log(`${stories.length} stories`);
+// Stories that show the live clock, a running timer or the runner's network
+// state differ on every run, so they are left out.
+const live = (e) => /(^|\/)useNetwork$/.test(e.title) || (/(^|\/)useInterval$/.test(e.title) && e.name === "Auto Invoke") || (/(^|\/)Stat$/.test(e.title) && e.name === "Countdown");
+const stories = Object.values(index.entries).filter((e) => e.type === "story" && !live(e)).sort((a, b) => a.id.localeCompare(b.id));
+console.log(`${stories.length} stories (${Object.values(index.entries).filter((e) => e.type === "story" && live(e)).length} live ones left out)`);
 mkdirSync("visualci-out", {recursive: true});
 
 const browser = await chromium.launch({executablePath: "/usr/bin/google-chrome"});
 const context = await browser.newContext({viewport: {width: 1024, height: 768}, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC"});
 await context.addInitScript(() => {
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}";
+    document.head.append(style);
+  });
   let seed = 42;
   Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 });
