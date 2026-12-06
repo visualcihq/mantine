@@ -6,7 +6,7 @@
 import {createServer} from "node:http";
 import {readFileSync, existsSync, mkdirSync, statSync} from "node:fs";
 import {join, extname} from "node:path";
-import {chromium} from "playwright";
+import {chromium} from "playwright-core";
 
 const root = "storybook-static";
 const types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".jpg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4"};
@@ -24,7 +24,7 @@ const stories = Object.values(index.entries).filter((e) => e.type === "story").s
 console.log(`${stories.length} stories`);
 mkdirSync("visualci-out", {recursive: true});
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({executablePath: "/usr/bin/google-chrome"});
 const context = await browser.newContext({viewport: {width: 1024, height: 768}, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC"});
 await context.addInitScript(() => {
   let seed = 42;
