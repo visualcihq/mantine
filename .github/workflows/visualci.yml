@@ -1,0 +1,35 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  stories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - run: corepack enable
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: '**/yarn.lock'
+      - run: yarn
+      - name: Generate files for docs
+        run: npm run setup
+      - name: Build Storybook
+        run: npx storybook build -o storybook-static --quiet
+      - name: Screenshot every story
+        run: |
+          mkdir -p "$RUNNER_TEMP/shoot"
+          cp .github/visualci/shoot.mjs "$RUNNER_TEMP/shoot/"
+          (cd "$RUNNER_TEMP/shoot" && npm init -y >/dev/null && npm install --no-save playwright@1.57.0 && npx playwright install --with-deps chromium)
+          node "$RUNNER_TEMP/shoot/shoot.mjs"
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
