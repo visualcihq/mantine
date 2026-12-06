@@ -19,24 +19,21 @@ jobs:
           cache: 'yarn'
           cache-dependency-path: '**/yarn.lock'
       - run: yarn
+      - name: Use one webpack for Storybook
+        # yarn.lock gives @storybook/builder-webpack5 its own webpack 5.102.1 while
+        # Next's DefinePlugin comes from the root webpack 5.113.0, and the build
+        # fails with "parser.nodeOfPath is not a function". Drop the nested copy.
+        run: rm -rf node_modules/@storybook/builder-webpack5/node_modules/webpack
       - name: Generate files for docs
         run: npm run setup
-      - name: Start Storybook
-        run: |
-          nohup npx storybook dev -p 6006 --ci --no-open > storybook.log 2>&1 &
-          for i in $(seq 1 120); do
-            curl -sf http://localhost:6006/index.json -o /dev/null && grep -q "Storybook ready\|started" storybook.log && break
-            sleep 10
-          done
-          tail -20 storybook.log
-          curl -sf http://localhost:6006/index.json | head -c 300
+      - name: Build Storybook
+        run: npx storybook build -o storybook-static --quiet
       - name: Screenshot every story
         run: |
           mkdir -p "$RUNNER_TEMP/shoot"
           cp .github/visualci/shoot.mjs "$RUNNER_TEMP/shoot/"
           (cd "$RUNNER_TEMP/shoot" && npm init -y >/dev/null && npm install --no-save playwright@1.57.0 && npx playwright install --with-deps chromium)
           node "$RUNNER_TEMP/shoot/shoot.mjs"
-          grep -ciE "error" storybook.log || true
       - uses: DocSpring/visualci/clients/github-action@v0.2.33
         with:
           token: ${{ secrets.VISUALCI_TOKEN }}
